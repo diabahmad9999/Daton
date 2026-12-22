@@ -165,12 +165,23 @@ jobs:
       contents: write
 
     steps:
-      - name: Download packaged OS builds
+      - name: Download Windows package
         uses: actions/download-artifact@v4
         with:
-          pattern: Daton-*
-          path: download
-          merge-multiple: true
+          name: Daton-Windows
+          path: packages/windows
+
+      - name: Download Linux package
+        uses: actions/download-artifact@v4
+        with:
+          name: Daton-Linux
+          path: packages/linux
+
+      - name: Download macOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: Daton-macOS
+          path: packages/macos
 
       - name: Set up .NET 8 for Velopack CLI
         uses: actions/setup-dotnet@v4
@@ -184,7 +195,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p Releases
-          find download -type f -not -path '*/Daton-*.zip' -exec cp {} Releases/ \;
+          find packages -type f \
+            ! -name '*.zip' \
+            -exec cp -n {} Releases/ \;
+          echo "Published package files:"
+          find Releases -maxdepth 1 -type f -printf '%f %s bytes\n'
+          test -n "$(find Releases -maxdepth 1 -type f -name 'releases.*.json' -print -quit)"
           vpk upload github \
             --repoUrl "https://github.com/${{ github.repository }}" \
             --token "${{ secrets.GITHUB_TOKEN }}" \
