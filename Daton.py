@@ -4,7 +4,8 @@ import sys
 import os
 import velopack
 
-UPDATE_URL = r"C:\Users\ahmad\OneDrive\Documents\Python_progs\Python_Projects\Ahmal Data\Releases" 
+UPDATE_URL = "https://github.com/diabahmad9999/Daton/releases/latest/download"
+
 def check_and_apply_updates():
     try:
         manager = velopack.UpdateManager(UPDATE_URL)

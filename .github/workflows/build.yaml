@@ -4,13 +4,15 @@ on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -40,6 +42,11 @@ jobs:
           python-version: '3.12'
           cache: pip
 
+      - name: Set up .NET 8 for Velopack CLI
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
       - name: Install Linux system libraries for PySide6
         if: runner.os == 'Linux'
         run: |
@@ -51,11 +58,26 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
+      - name: Install Velopack CLI
+        run: dotnet tool install -g vpk
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "tag=v0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build Windows app
         if: runner.os == 'Windows'
         run: >
           pyinstaller --noconfirm --onedir --windowed
-          --icon="sheetslogo.ico"
+          --icon="images/sheetlogo.ico"
           Daton.py
 
       - name: Build Linux app
@@ -69,9 +91,9 @@ jobs:
         run: |
           mkdir -p build-icons/sheetslogo.iconset
           for size in 16 32 128 256 512; do
-            sips -z "$size" "$size" sheetslogo.png --out "build-icons/sheetslogo.iconset/icon_${size}x${size}.png"
+            sips -z "$size" "$size" images/sheetlogo.png --out "build-icons/sheetslogo.iconset/icon_${size}x${size}.png"
             doubled=$((size * 2))
-            sips -z "$doubled" "$doubled" sheetslogo.png --out "build-icons/sheetslogo.iconset/icon_${size}x${size}@2x.png"
+            sips -z "$doubled" "$doubled" images/sheetlogo.png --out "build-icons/sheetslogo.iconset/icon_${size}x${size}@2x.png"
           done
           iconutil -c icns build-icons/sheetslogo.iconset -o build-icons/sheetslogo.icns
 
@@ -88,8 +110,49 @@ jobs:
           chmod +x dist/Daton/Daton
           QT_QPA_PLATFORM=offscreen timeout 5s ./dist/Daton/Daton || [ $? -eq 124 ]
 
+      - name: Create Windows ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/Daton/* -DestinationPath Daton-Windows.zip
+
+      - name: Create Linux ZIP
+        if: runner.os == 'Linux'
+        run: |
+          cd dist/Daton
+          zip -r ../../Daton-Linux.zip .
+
+      - name: Create macOS ZIP
+        if: runner.os == 'macOS'
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/Daton.app Daton-macOS.zip
+
+      - name: Pack with Velopack
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $packDir = "${{ matrix.artifact_path }}"
+          $mainExe = if ($env:RUNNER_OS -eq "Windows") { "Daton.exe" } elseif ($env:RUNNER_OS -eq "Linux") { "Daton" } else { "Daton" }
+          vpk pack `
+            --packId "Daton" `
+            --packVersion "${{ steps.ver.outputs.version }}" `
+            --packDir $packDir `
+            --mainExe $mainExe `
+            --icon "${{ runner.os == 'Windows' && 'images/sheetlogo.ico' || runner.os == 'macOS' && 'build-icons/sheetslogo.icns' || 'images/sheetlogo.png' }}"
+
+      - name: Publish OS package
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          vpk upload github `
+            --repoUrl "https://github.com/${{ github.repository }}" `
+            --token "${{ secrets.GITHUB_TOKEN }}" `
+            --publish `
+            --tag "${{ steps.ver.outputs.tag }}" `
+            --releaseName "Daton ${{ steps.ver.outputs.version }}"
+
       - name: Upload built app artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_path }}
+          path: Daton-${{ runner.os == 'Windows' && 'Windows' || runner.os == 'Linux' && 'Linux' || 'macOS' }}.zip
+          if-no-files-found: error
