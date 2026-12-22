@@ -4,7 +4,7 @@ import sys
 import os
 import velopack
 
-UPDATE_URL = "https://github.com/diabahmad9999/Daton/releases/latest/download"
+UPDATE_URL = "https://github.com/diabahmad9999/Daton"
 
 def check_and_apply_updates():
     try:
