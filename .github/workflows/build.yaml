@@ -24,14 +24,17 @@ jobs:
             artifact_name: Daton-Linux
             artifact_path: dist/Daton
             icon_path: images/sheetlogo.png
+            data_separator: ":"
           - os: windows-latest
             artifact_name: Daton-Windows
             artifact_path: dist/Daton
             icon_path: images/sheetlogo.ico
+            data_separator: ";"
           - os: macos-latest
             artifact_name: Daton-macOS
             artifact_path: dist/Daton.app
             icon_path: build-icons/sheetslogo.icns
+            data_separator: ":"
 
     runs-on: ${{ matrix.os }}
 
@@ -81,12 +84,14 @@ jobs:
         run: >
           pyinstaller --noconfirm --onedir --windowed
           --icon="images/sheetlogo.ico"
+          --add-data="images${{ matrix.data_separator }}images"
           Daton.py
 
       - name: Build Linux app
         if: runner.os == 'Linux'
         run: >
           pyinstaller --noconfirm --onedir --windowed
+          --add-data="images${{ matrix.data_separator }}images"
           Daton.py
 
       - name: Prepare macOS app icon
@@ -105,6 +110,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --onedir --windowed
           --icon="build-icons/sheetslogo.icns"
+          --add-data="images${{ matrix.data_separator }}images"
           Daton.py
 
       - name: Test Linux binary launch
