@@ -1,0 +1,95 @@
+name: Build Daton (All OS)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_name: Daton-Linux
+            artifact_path: dist/Daton
+          - os: windows-latest
+            artifact_name: Daton-Windows
+            artifact_path: dist/Daton
+          - os: macos-latest
+            artifact_name: Daton-macOS
+            artifact_path: dist/Daton.app
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install Linux system libraries for PySide6
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libegl1 libxkbcommon-x11-0 libdbus-1-3
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build Windows app
+        if: runner.os == 'Windows'
+        run: >
+          pyinstaller --noconfirm --onedir --windowed
+          --icon="sheetslogo.ico"
+          Daton.py
+
+      - name: Build Linux app
+        if: runner.os == 'Linux'
+        run: >
+          pyinstaller --noconfirm --onedir --windowed
+          Daton.py
+
+      - name: Prepare macOS app icon
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p build-icons/sheetslogo.iconset
+          for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" sheetslogo.png --out "build-icons/sheetslogo.iconset/icon_${size}x${size}.png"
+            doubled=$((size * 2))
+            sips -z "$doubled" "$doubled" sheetslogo.png --out "build-icons/sheetslogo.iconset/icon_${size}x${size}@2x.png"
+          done
+          iconutil -c icns build-icons/sheetslogo.iconset -o build-icons/sheetslogo.icns
+
+      - name: Build macOS app
+        if: runner.os == 'macOS'
+        run: >
+          pyinstaller --noconfirm --onedir --windowed
+          --icon="build-icons/sheetslogo.icns"
+          Daton.py
+
+      - name: Test Linux binary launch
+        if: runner.os == 'Linux'
+        run: |
+          chmod +x dist/Daton/Daton
+          QT_QPA_PLATFORM=offscreen timeout 5s ./dist/Daton/Daton || [ $? -eq 124 ]
+
+      - name: Upload built app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_path }}
