@@ -1,4 +1,5 @@
 from main import Editor
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 import sys
 import os
@@ -35,7 +36,11 @@ def check_and_apply_updates():
 
 if __name__ == "__main__":
     # MUST be the first thing executed in the main process
-    velopack.App().run()
+    try:
+        velopack.App().run()
+    except velopack.NotInstalled:
+        # Direct binaries are not Velopack-installed and should still launch.
+        pass
 
     # Run your update check (in production, consider running this in a background thread)
     check_and_apply_updates()
