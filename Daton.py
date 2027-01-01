@@ -42,6 +42,7 @@ if __name__ == "__main__":
 
 app = QApplication(sys.argv)
 app.setStyle('Fusion')
+app.styleHints().setColorScheme(Qt.ColorScheme.Light)
 window = Editor()
 
 if len(sys.argv) > 1:
