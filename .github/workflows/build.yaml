@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -22,18 +22,12 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact_name: Daton-Linux
-            artifact_path: dist/Daton
-            icon_path: images/sheetlogo.png
             data_separator: ":"
           - os: windows-latest
             artifact_name: Daton-Windows
-            artifact_path: dist/Daton
-            icon_path: images/sheetlogo.ico
             data_separator: ";"
           - os: macos-latest
             artifact_name: Daton-macOS
-            artifact_path: dist/Daton.app
-            icon_path: build-icons/sheetslogo.icns
             data_separator: ":"
 
     runs-on: ${{ matrix.os }}
@@ -48,11 +42,6 @@ jobs:
           python-version: '3.12'
           cache: pip
 
-      - name: Set up .NET 8 for Velopack CLI
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
       - name: Install Linux system libraries for PySide6
         if: runner.os == 'Linux'
         run: |
@@ -63,21 +52,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
-
-      - name: Install Velopack CLI
-        run: dotnet tool install -g vpk
-
-      - name: Resolve version
-        id: ver
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-            echo "tag=v0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Build Windows app
         if: runner.os == 'Windows'
@@ -135,75 +109,10 @@ jobs:
         run: |
           ditto -c -k --sequesterRsrc --keepParent dist/Daton.app Daton-macOS.zip
 
-      - name: Pack with Velopack
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: |
-          $packDir = "${{ matrix.artifact_path }}"
-          $mainExe = if ($env:RUNNER_OS -eq "Windows") { "Daton.exe" } elseif ($env:RUNNER_OS -eq "Linux") { "Daton" } else { "Daton" }
-          vpk pack `
-            --packId "Daton" `
-            --packVersion "${{ steps.ver.outputs.version }}" `
-            --packDir $packDir `
-            --mainExe $mainExe `
-            --icon "${{ matrix.icon_path }}"
-
       - name: Upload built app artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
           path: |
             Daton-${{ runner.os == 'Windows' && 'Windows' || runner.os == 'Linux' && 'Linux' || 'macOS' }}.zip
-            Releases/
           if-no-files-found: error
-
-  publish:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
-      - name: Download Windows package
-        uses: actions/download-artifact@v4
-        with:
-          name: Daton-Windows
-          path: packages/windows
-
-      - name: Download Linux package
-        uses: actions/download-artifact@v4
-        with:
-          name: Daton-Linux
-          path: packages/linux
-
-      - name: Download macOS package
-        uses: actions/download-artifact@v4
-        with:
-          name: Daton-macOS
-          path: packages/macos
-
-      - name: Set up .NET 8 for Velopack CLI
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Install Velopack CLI
-        run: dotnet tool install -g vpk
-
-      - name: Publish GitHub release
-        shell: bash
-        run: |
-          mkdir -p Releases
-          find packages -type f \
-            ! -name '*.zip' \
-            -exec cp -n {} Releases/ \;
-          echo "Published package files:"
-          find Releases -maxdepth 1 -type f -printf '%f %s bytes\n'
-          test -n "$(find Releases -maxdepth 1 -type f -name 'releases.*.json' -print -quit)"
-          vpk upload github \
-            --repoUrl "https://github.com/${{ github.repository }}" \
-            --token "${{ secrets.GITHUB_TOKEN }}" \
-            --publish \
-            --tag "${GITHUB_REF_NAME}" \
-            --releaseName "Daton ${{ github.ref_name }}"
